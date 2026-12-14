@@ -14,9 +14,13 @@ import { BottomNavBar } from './components/BottomNavBar';
 import { NotificationsModal } from './components/NotificationsModal';
 import { PdfViewerModal } from './components/PdfViewerModal';
 import { AdminPanel } from './components/AdminPanel';
+import { PrivacyPolicyPage } from './components/PrivacyPolicyPage';
 import { authService } from './lib/supabaseClient';
 
 export default function App() {
+  if (typeof window !== 'undefined' && window.location.pathname === '/privacy-policy') {
+    return <PrivacyPolicyPage />;
+  }
   // App state
   const [isAuthenticated, setIsAuthenticated] = useState(true);
   const [currentUser, setCurrentUser] = useState(null);
