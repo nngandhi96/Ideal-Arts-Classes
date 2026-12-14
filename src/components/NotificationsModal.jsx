@@ -1,33 +1,68 @@
-import React from 'react';
-import { Bell, X, CheckCircle, Radio, Award, BookOpen } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Bell, X } from 'lucide-react';
+
+const DEFAULT_NOTIFICATIONS = [
+  {
+    id: 'default-1',
+    title: '🔴 12वीं इतिहास: हड़प्पा सभ्यता लाइव क्लास',
+    desc: 'Prof. Anand Kumar स्मार्ट बोर्ड पर लाइव हैं। तुरंत जुड़ें।',
+    time: 'Today',
+    priority: 'urgent',
+    unread: true
+  },
+  {
+    id: 'default-2',
+    title: '📚 बिहार बोर्ड 2026: 50/50 OMR मॉडल सेट जारी',
+    desc: 'नया हस्तलिखित PDF और OMR प्रैक्टिस सेट अब लाइब्रेरी में उपलब्ध है।',
+    time: 'Yesterday',
+    priority: 'normal',
+    unread: true
+  }
+];
 
 export function NotificationsModal({ onClose }) {
-  const notifications = [
-    {
-      id: 1,
-      title: '🔴 Perspective Drawing Class Started',
-      desc: 'Prof. Ramesh Kulkarni is live in Studio 1. Join to learn vanishing points.',
-      time: '25m ago',
-      type: 'live',
-      unread: true
-    },
-    {
-      id: 2,
-      title: '🎨 Assignment Graded: Portrait Shading',
-      desc: 'Your submission scored 9.5/10. Instructor note: "Excellent cross-hatch depth around the jawline."',
-      time: '3 hours ago',
-      type: 'grade',
-      unread: true
-    },
-    {
-      id: 3,
-      title: '📚 New PDF Guide Uploaded',
-      desc: '"Classical Color Theory & Pigment Chemistry" is now available in your Library.',
-      time: 'Yesterday',
-      type: 'library',
-      unread: false
-    }
-  ];
+  const [notifications, setNotifications] = useState(() => {
+    try {
+      const saved = localStorage.getItem('ideal_admin_notices');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map(n => ({
+            id: n.id,
+            title: n.title,
+            desc: n.content,
+            time: n.date || 'Just now',
+            unread: n.priority === 'urgent'
+          }));
+        }
+      }
+    } catch {}
+    return DEFAULT_NOTIFICATIONS;
+  });
+
+  useEffect(() => {
+    const syncNotices = () => {
+      try {
+        const saved = localStorage.getItem('ideal_admin_notices');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setNotifications(parsed.map(n => ({
+              id: n.id,
+              title: n.title,
+              desc: n.content,
+              time: n.date || 'Just now',
+              unread: n.priority === 'urgent'
+            })));
+          }
+        }
+      } catch {}
+    };
+    window.addEventListener('storage', syncNotices);
+    return () => window.removeEventListener('storage', syncNotices);
+  }, []);
+
+  const unreadCount = notifications.filter(n => n.unread).length;
 
   return (
     <div style={{
@@ -71,7 +106,7 @@ export function NotificationsModal({ onClose }) {
               padding: '1px 6px',
               borderRadius: 9999
             }}>
-              2 New
+              {unreadCount > 0 ? `${unreadCount} New` : `${notifications.length} Total`}
             </span>
           </div>
 

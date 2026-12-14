@@ -148,23 +148,23 @@ export function AdminPanel({
 
   // Save changes to localStorage
   useEffect(() => {
-    localStorage.setItem('ideal_admin_live', JSON.stringify(liveClassesList));
+    try { localStorage.setItem('ideal_admin_live', JSON.stringify(liveClassesList)); } catch {}
   }, [liveClassesList]);
 
   useEffect(() => {
-    localStorage.setItem('ideal_admin_notes', JSON.stringify(notesList));
+    try { localStorage.setItem('ideal_admin_notes', JSON.stringify(notesList)); } catch {}
   }, [notesList]);
 
   useEffect(() => {
-    localStorage.setItem('ideal_admin_notices', JSON.stringify(noticesList));
+    try { localStorage.setItem('ideal_admin_notices', JSON.stringify(noticesList)); } catch {}
   }, [noticesList]);
 
   useEffect(() => {
-    localStorage.setItem('ideal_admin_students', JSON.stringify(studentsList));
+    try { localStorage.setItem('ideal_admin_students', JSON.stringify(studentsList)); } catch {}
   }, [studentsList]);
 
   useEffect(() => {
-    localStorage.setItem('ideal_admin_toppers', JSON.stringify(toppersList));
+    try { localStorage.setItem('ideal_admin_toppers', JSON.stringify(toppersList)); } catch {}
   }, [toppersList]);
 
   const showToast = (msg) => {
