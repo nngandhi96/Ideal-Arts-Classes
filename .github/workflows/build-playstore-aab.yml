@@ -6,7 +6,8 @@ on:
     branches:
       - main
     paths:
-      - 'android-twa/**'
+      - 'capacitor.config.json'
+      - 'scripts/configure-capacitor-android.mjs'
       - '.github/workflows/build-playstore-aab.yml'
 
 jobs:
@@ -17,25 +18,23 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Gradle 8.5
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.5'
-
-      - name: Copy App Icons into Android Project
+      - name: Install Dependencies & Build Web Assets
         run: |
-          mkdir -p android-twa/app/src/main/res/mipmap-xxxhdpi
-          mkdir -p android-twa/app/src/main/res/mipmap-xhdpi
-          cp public/icon-512.png android-twa/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-          cp public/icon-192.png android-twa/app/src/main/res/mipmap-xhdpi/ic_launcher.png
+          npm ci
+          npm run build
 
-      - name: Prepare Android Signing Keystore & SHA-256
+      - name: Prepare Android Signing Keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
@@ -44,55 +43,44 @@ jobs:
         run: |
           ALIAS="${KEY_ALIAS_SECRET:-idealarts}"
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > android-twa/android.keystore
+            echo "$KEYSTORE_B64" | base64 -d > android.keystore
             PASS_STORE="$KEYSTORE_PASS"
             PASS_KEY="$KEY_PASS"
           else
             PASS_STORE="IdealArts2026!"
             PASS_KEY="IdealArts2026!"
             keytool -genkeypair -v \
-              -keystore android-twa/android.keystore \
+              -keystore android.keystore \
               -alias "$ALIAS" \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass "$PASS_STORE" -keypass "$PASS_KEY" \
               -dname "CN=Ideal Arts Classes, OU=Education, O=Ideal Arts Classes, L=Patna, ST=Bihar, C=IN"
           fi
-
-          SHA256=$(keytool -list -v -keystore android-twa/android.keystore -alias "$ALIAS" -storepass "$PASS_STORE" | grep "SHA256:" | head -n 1 | awk '{print $2}')
-          echo "Detected SHA-256: $SHA256"
-
           echo "KEYSTORE_PASSWORD=$PASS_STORE" >> $GITHUB_ENV
           echo "KEY_PASSWORD=$PASS_KEY" >> $GITHUB_ENV
           echo "KEY_ALIAS=$ALIAS" >> $GITHUB_ENV
-          echo "SHA256_FINGERPRINT=$SHA256" >> $GITHUB_ENV
 
-          cat <<EOF > assetlinks.json
-          [
-            {
-              "relation": ["delegate_permission/common.handle_all_urls"],
-              "target": {
-                "namespace": "android_app",
-                "package_name": "com.idealartsclasses.app",
-                "sha256_cert_fingerprints": ["$SHA256"]
-              }
-            }
-          ]
-          EOF
-
-      - name: Build Signed .aab and .apk with Gradle
+      - name: Generate Capacitor Android Project
         env:
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
-          gradle -p android-twa bundleRelease assembleRelease --no-daemon
+          npx cap add android
+          npx cap sync android
+          node scripts/configure-capacitor-android.mjs
+
+      - name: Build Signed .aab and .apk with Gradle
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew bundleRelease assembleRelease --no-daemon
 
       - name: Collect Play Store Output Files
         run: |
           mkdir -p playstore-output
-          cp android-twa/app/build/outputs/bundle/release/app-release.aab playstore-output/
-          cp android-twa/app/build/outputs/apk/release/app-release.apk playstore-output/
-          cp assetlinks.json playstore-output/
-          cp android-twa/android.keystore playstore-output/
+          cp android/app/build/outputs/bundle/release/app-release.aab playstore-output/
+          cp android/app/build/outputs/apk/release/app-release.apk playstore-output/
+          cp android.keystore playstore-output/
           ls -lh playstore-output/
 
       - name: Upload Play Store Bundle Artifact

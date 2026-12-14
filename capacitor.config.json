@@ -1,0 +1,13 @@
+{
+  "appId": "com.idealartsclasses.app",
+  "appName": "Ideal Arts Classes",
+  "webDir": "dist",
+  "server": {
+    "url": "https://www.idealartsclasses.com",
+    "cleartext": false,
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#0F172A"
+  }
+}

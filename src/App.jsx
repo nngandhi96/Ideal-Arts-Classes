@@ -15,7 +15,10 @@ import { NotificationsModal } from './components/NotificationsModal';
 import { PdfViewerModal } from './components/PdfViewerModal';
 import { AdminPanel } from './components/AdminPanel';
 import { PrivacyPolicyPage } from './components/PrivacyPolicyPage';
-import { authService } from './lib/supabaseClient';
+import { authService, supabase } from './lib/supabaseClient';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 
 export default function App() {
   if (typeof window !== 'undefined' && window.location.pathname === '/privacy-policy') {
@@ -106,6 +109,47 @@ export default function App() {
       if (authListener?.subscription) {
         authListener.subscription.unsubscribe();
       }
+    };
+  }, []);
+
+  // Native Android Deep Link listener for Google OAuth callback
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let listenerHandle = null;
+    CapApp.addListener('appUrlOpen', async ({ url }) => {
+      if (!url || !url.startsWith('com.idealartsclasses.app://auth/callback')) return;
+      try {
+        await Browser.close().catch(() => {});
+        const normalized = url.replace('com.idealartsclasses.app://', 'https://app.local/');
+        const parsed = new URL(normalized);
+        const code = parsed.searchParams.get('code');
+        if (code && supabase) {
+          const { data } = await supabase.auth.exchangeCodeForSession(code);
+          if (data?.session?.user) {
+            setCurrentUser(data.session.user);
+            setIsAuthenticated(true);
+          }
+          return;
+        }
+        const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+        const access_token = hashParams.get('access_token');
+        const refresh_token = hashParams.get('refresh_token');
+        if (access_token && refresh_token && supabase) {
+          const { data } = await supabase.auth.setSession({ access_token, refresh_token });
+          if (data?.session?.user) {
+            setCurrentUser(data.session.user);
+            setIsAuthenticated(true);
+          }
+        }
+      } catch (err) {
+        console.warn('Native OAuth callback error:', err);
+      }
+    }).then((handle) => {
+      listenerHandle = handle;
+    });
+
+    return () => {
+      if (listenerHandle?.remove) listenerHandle.remove();
     };
   }, []);
 

@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
@@ -72,10 +74,15 @@ export const authService = {
   async signInWithGoogle() {
     if (!supabase) return { error: { message: 'Supabase is not configured' } };
     try {
+      const isNative = Capacitor.isNativePlatform();
+      const redirectTo = isNative
+        ? 'com.idealartsclasses.app://auth/callback'
+        : window.location.origin;
+
       const res = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo,
           skipBrowserRedirect: true
         }
       });
@@ -83,7 +90,10 @@ export const authService = {
       if (res.error) return res;
 
       if (res.data?.url) {
-        // Probe endpoint to verify domain is valid and reachable before navigating
+        if (isNative) {
+          await Browser.open({ url: res.data.url });
+          return { data: res.data };
+        }
         try {
           await fetch(res.data.url, { method: 'HEAD', mode: 'no-cors' });
           window.location.href = res.data.url;
