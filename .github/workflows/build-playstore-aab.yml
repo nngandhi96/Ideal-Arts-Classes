@@ -65,8 +65,15 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
-          npx cap sync android
-          node scripts/configure-capacitor-android.mjs
+          set -o pipefail
+          (./node_modules/.bin/cap sync android 2>&1 | tee cap_sync.log) || {
+            echo "::error::$(tail -n 20 cap_sync.log | tr '\n' ' ')"
+            exit 1
+          }
+          (node scripts/configure-capacitor-android.mjs 2>&1 | tee cap_cfg.log) || {
+            echo "::error::$(tail -n 20 cap_cfg.log | tr '\n' ' ')"
+            exit 1
+          }
 
       - name: Build Signed .aab and .apk with Gradle
         run: |
