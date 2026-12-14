@@ -148,7 +148,7 @@ export function LiveRoomModal({ onClose, session, language = 'hi', currentUser }
     e.preventDefault();
     if (!chatMessage.trim()) return;
     const myName = currentUser?.user_metadata?.full_name || 
-      (currentUser?.email ? currentUser.email.split('@')[0] : 'Nandan');
+      (currentUser?.email ? currentUser.email.split('@')[0] : 'Student');
     const newMsg = {
       id: Date.now(),
       sender: `${myName} (You)`,

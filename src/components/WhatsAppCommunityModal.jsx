@@ -14,7 +14,7 @@ export function WhatsAppCommunityModal({ isOpen, onClose, language = 'hi', selec
   );
 
   const studentName = currentUser?.user_metadata?.full_name || 
-    (currentUser?.email ? currentUser.email.split('@')[0] : 'Nandan');
+    (currentUser?.email ? currentUser.email.split('@')[0] : 'Student');
 
   const officialGroups = [
     {

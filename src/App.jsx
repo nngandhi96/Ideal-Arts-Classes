@@ -21,8 +21,9 @@ export default function App() {
   if (typeof window !== 'undefined' && window.location.pathname === '/privacy-policy') {
     return <PrivacyPolicyPage />;
   }
-  // App state
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
+  // App state - require Sign In / Sign Up when no active session exists
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [currentUser, setCurrentUser] = useState(null);
   const [currentTab, setCurrentTab] = useState('home'); // 'home' | 'live' | 'library' | 'profile'
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -81,9 +82,14 @@ export default function App() {
       if (data?.session?.user) {
         setCurrentUser(data.session.user);
         setIsAuthenticated(true);
+      } else {
+        setIsAuthenticated(false);
       }
     }).catch(err => {
       console.warn('Session check warning:', err);
+      setIsAuthenticated(false);
+    }).finally(() => {
+      setIsCheckingAuth(false);
     });
 
     // 2. Subscribe to real-time auth changes
@@ -281,7 +287,23 @@ export default function App() {
 
         {/* Scrollable Screen Content */}
         <div className="android-screen-content">
-          {!isAuthenticated ? (
+          {isCheckingAuth ? (
+            <div style={{
+              minHeight: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 12,
+              background: 'var(--bg-app)',
+              color: 'var(--text-primary)'
+            }}>
+              <img src="/logo.svg" alt="Ideal Arts Classes" style={{ width: 68, height: 68 }} />
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-accent-teal)' }}>
+                Ideal Arts Classes...
+              </span>
+            </div>
+          ) : !isAuthenticated ? (
             <SplashOnboarding 
               selectedClass={selectedClass}
               onSelectClass={setSelectedClass}

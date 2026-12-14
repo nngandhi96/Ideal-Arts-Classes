@@ -20,7 +20,7 @@ export function FeePaymentModal({ isOpen, onClose, language = 'hi', selectedClas
   });
 
   const studentName = currentUser?.user_metadata?.full_name || 
-    (currentUser?.email ? currentUser.email.split('@')[0] : 'Nandan');
+    (currentUser?.email ? currentUser.email.split('@')[0] : 'Student');
   const studentEmail = currentUser?.email || 'nngandhi96@gmail.com';
   const rollNo = 'IAC-2026-088';
   const upiId = 'idealarts@upi';

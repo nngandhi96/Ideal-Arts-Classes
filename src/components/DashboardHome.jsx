@@ -62,7 +62,7 @@ export function DashboardHome({
   const t = translations[language] || translations.en;
 
   const studentName = currentUser?.user_metadata?.full_name || 
-    (currentUser?.email ? currentUser.email.split('@')[0] : 'Nandan');
+    (currentUser?.email ? currentUser.email.split('@')[0] : 'Student');
 
   const getInitials = (name) => {
     if (!name) return 'N';
