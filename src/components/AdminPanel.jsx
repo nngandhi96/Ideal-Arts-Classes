@@ -18,7 +18,7 @@ import {
   getSubjectDisplayName
 } from '../data/curriculumData';
 import { translations } from '../data/translations';
-import { isSupabaseConfigured, liveClassService, announcementService } from '../lib/supabaseClient';
+import { isSupabaseConfigured, liveClassService, announcementService, studyMaterialService } from '../lib/supabaseClient';
 
 export function AdminPanel({ 
   onBackToApp, 
@@ -69,6 +69,7 @@ export function AdminPanel({
   const [notePagesInput, setNotePagesInput] = useState('28');
   const [noteCategoryBadge, setNoteCategoryBadge] = useState('objective');
   const [noteDriveUrl, setNoteDriveUrl] = useState('');
+  const [isUploadingPdf, setIsUploadingPdf] = useState(false);
 
   // 4. Data States with LocalStorage Persistence
   const [liveClassesList, setLiveClassesList] = useState(() => {
@@ -167,6 +168,93 @@ export function AdminPanel({
     try { localStorage.setItem('ideal_admin_toppers', JSON.stringify(toppersList)); } catch {}
   }, [toppersList]);
 
+  // Initial sync from Supabase so Admin sees live DB state across devices
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let isMounted = true;
+    async function syncFromSupabase() {
+      try {
+        const [notesRes, liveRes, noticesRes] = await Promise.all([
+          studyMaterialService.getMaterials('all'),
+          liveClassService.getLiveClasses('all'),
+          announcementService.getAnnouncements('all')
+        ]);
+
+        if (!isMounted) return;
+
+        if (notesRes?.data && notesRes.data.length > 0) {
+          const mappedNotes = notesRes.data.map(n => ({
+            id: n.id,
+            classId: n.class_id,
+            subjectId: n.subject_id,
+            subjectName: n.subject_name || n.chapter_name || n.subject_id,
+            title: n.title_hindi || n.title,
+            pages: `${n.pages_count || 24} Pages`,
+            fileSize: n.file_size || 'PDF',
+            author: n.author || 'Prof. Anand Kumar',
+            formatType: n.format_type || (n.mode === 'both' ? 'all' : n.mode) || 'all',
+            badge: n.badge_label || 'VVI नोट्स',
+            badgeColor: n.badge_color || '#0D9488',
+            fileUrl: n.file_url || null,
+            isRecordedVideo: Boolean(n.is_recorded_video),
+            fromSupabase: true
+          }));
+          setNotesList(prev => {
+            const dbIds = new Set(mappedNotes.map(x => x.id));
+            const localOnly = prev.filter(x => !dbIds.has(x.id) && !x.fromSupabase);
+            return [...mappedNotes, ...localOnly];
+          });
+        }
+
+        if (liveRes?.data && liveRes.data.length > 0) {
+          const mappedLive = liveRes.data.map(c => ({
+            id: c.id,
+            classId: c.class_id,
+            subjectId: c.subject_id,
+            subjectName: c.subject_name,
+            title: c.title_hindi || c.title,
+            instructor: c.teacher_name,
+            instructorRole: 'Faculty',
+            time: c.is_live ? (language === 'hi' ? 'अभी लाइव' : 'LIVE NOW') : 'Scheduled',
+            status: c.is_live ? 'live' : 'upcoming',
+            badge: c.badge_label || (c.is_live ? '🔴 LIVE' : 'SCHEDULED'),
+            badgeColor: c.is_live ? '#EF4444' : '#2563EB',
+            viewersCount: c.viewers_count || 120,
+            streamUrl: c.meeting_link || '',
+            fromSupabase: true
+          }));
+          setLiveClassesList(prev => {
+            const dbIds = new Set(mappedLive.map(x => x.id));
+            const localOnly = prev.filter(x => !dbIds.has(x.id) && !x.fromSupabase);
+            return [...mappedLive, ...localOnly];
+          });
+        }
+
+        if (noticesRes?.data && noticesRes.data.length > 0) {
+          const mappedNotices = noticesRes.data.map(a => ({
+            id: a.id,
+            classId: a.class_id || 'all',
+            title: a.title,
+            content: a.message,
+            priority: a.priority || 'normal',
+            date: a.created_at ? new Date(a.created_at).toLocaleDateString('en-IN') : 'Recent',
+            badge: a.priority === 'urgent' ? 'महत्वपूर्ण' : 'सूचना',
+            fromSupabase: true
+          }));
+          setNoticesList(prev => {
+            const dbIds = new Set(mappedNotices.map(x => x.id));
+            const localOnly = prev.filter(x => !dbIds.has(x.id) && !x.fromSupabase);
+            return [...mappedNotices, ...localOnly];
+          });
+        }
+      } catch (err) {
+        console.warn('Supabase admin sync skipped:', err);
+      }
+    }
+    syncFromSupabase();
+    return () => { isMounted = false; };
+  }, []);
+
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3000);
@@ -199,7 +287,7 @@ export function AdminPanel({
   };
 
   // Launch Smart Board Live Broadcast
-  const handleLaunchSmartBoardLive = (e) => {
+  const handleLaunchSmartBoardLive = async (e) => {
     e?.preventDefault();
     const newLiveId = 'live-board-' + Date.now();
     const liveItem = {
@@ -220,9 +308,6 @@ export function AdminPanel({
       autoRecord: boardAutoRecord
     };
 
-    setLiveClassesList(prev => [liveItem, ...prev]);
-
-    // Student Alert Notice
     const liveNotice = {
       id: 'not-' + Date.now(),
       classId: boardClass,
@@ -232,6 +317,27 @@ export function AdminPanel({
       date: 'Just now',
       badge: '🔴 लाइव प्रसारण'
     };
+
+    if (isSupabaseConfigured) {
+      try {
+        const [{ data: dbLive }, { data: dbNotice }] = await Promise.all([
+          liveClassService.createLiveClass(liveItem),
+          announcementService.createAnnouncement(liveNotice)
+        ]);
+        if (dbLive?.id) {
+          liveItem.id = dbLive.id;
+          liveItem.fromSupabase = true;
+        }
+        if (dbNotice?.id) {
+          liveNotice.id = dbNotice.id;
+          liveNotice.fromSupabase = true;
+        }
+      } catch (err) {
+        console.warn('Supabase live broadcast sync fallback:', err);
+      }
+    }
+
+    setLiveClassesList(prev => [liveItem, ...prev]);
     setNoticesList(prev => [liveNotice, ...prev]);
 
     showToast(language === 'hi' ? 'डिजिटल बोर्ड लाइव क्लास शुरू हो गई! छात्रों को सूचना भेज दी गई।' : 'Live stream started & students notified!');
@@ -244,11 +350,13 @@ export function AdminPanel({
   };
 
   // Live Toggle Action (with Auto-Recording to Library)
-  const toggleLiveStatus = (classId) => {
+  const toggleLiveStatus = async (classId) => {
     let completedItem = null;
+    let toggledIsLive = false;
     setLiveClassesList(prev => prev.map(item => {
       if (item.id === classId) {
         const isNowLive = item.status !== 'live';
+        toggledIsLive = isNowLive;
         const updated = {
           ...item,
           status: isNowLive ? 'live' : 'completed',
@@ -267,6 +375,14 @@ export function AdminPanel({
       return item;
     }));
 
+    if (isSupabaseConfigured && /^[0-9a-f-]{36}$/i.test(String(classId))) {
+      try {
+        await liveClassService.updateLiveClass(classId, { is_live: toggledIsLive });
+      } catch (err) {
+        console.warn('Supabase live status update skipped:', err);
+      }
+    }
+
     // If session ended, auto-record to notes list so students can watch in Library
     if (completedItem && completedItem.autoRecord !== false) {
       const newRecordedMaterial = {
@@ -282,8 +398,18 @@ export function AdminPanel({
         badge: language === 'hi' ? '📹 रिकॉर्डेड वीडियो' : '📹 Recorded Video',
         badgeColor: '#EF4444',
         isRecordedVideo: true,
-        streamUrl: completedItem.streamUrl || ''
+        streamUrl: completedItem.streamUrl || '',
+        fileUrl: completedItem.streamUrl || ''
       };
+      if (isSupabaseConfigured) {
+        try {
+          const { data: dbRec } = await studyMaterialService.createMaterial(newRecordedMaterial);
+          if (dbRec?.id) {
+            newRecordedMaterial.id = dbRec.id;
+            newRecordedMaterial.fromSupabase = true;
+          }
+        } catch (err) {}
+      }
       setNotesList(prev => [newRecordedMaterial, ...prev]);
       showToast(language === 'hi' ? 'लाइव क्लास समाप्त हुई और रिकॉर्डिंग लाइब्रेरी में सेव हो गई!' : 'Live session ended & saved to Library recordings!');
     } else {
@@ -291,22 +417,31 @@ export function AdminPanel({
     }
   };
 
-  const deleteLiveClass = (id) => {
+  const deleteLiveClass = async (id) => {
     if (confirm(adminT.deleteConfirm)) {
+      if (isSupabaseConfigured && /^[0-9a-f-]{36}$/i.test(String(id))) {
+        try { await liveClassService.deleteLiveClass(id); } catch {}
+      }
       setLiveClassesList(prev => prev.filter(c => c.id !== id));
       showToast(adminT.savedSuccess);
     }
   };
 
-  const deleteNote = (id) => {
+  const deleteNote = async (id) => {
     if (confirm(adminT.deleteConfirm)) {
+      if (isSupabaseConfigured && /^[0-9a-f-]{36}$/i.test(String(id))) {
+        try { await studyMaterialService.deleteMaterial(id); } catch {}
+      }
       setNotesList(prev => prev.filter(n => n.id !== id));
       showToast(adminT.savedSuccess);
     }
   };
 
-  const deleteNotice = (id) => {
+  const deleteNotice = async (id) => {
     if (confirm(adminT.deleteConfirm)) {
+      if (isSupabaseConfigured && /^[0-9a-f-]{36}$/i.test(String(id))) {
+        try { await announcementService.deleteAnnouncement(id); } catch {}
+      }
       setNoticesList(prev => prev.filter(n => n.id !== id));
       showToast(adminT.savedSuccess);
     }
@@ -1756,7 +1891,7 @@ export function AdminPanel({
       {/* ========================================================= */}
       {showAddLiveModal && (
         <ModalWrapper onClose={() => setShowAddLiveModal(false)} title={language === 'hi' ? 'नई लाइव क्लास शेड्यूल करें' : 'Schedule New Live Class'}>
-          <form onSubmit={(e) => {
+          <form onSubmit={async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
             const isLiveNow = fd.get('goLiveNow') === 'on';
@@ -1778,6 +1913,17 @@ export function AdminPanel({
               streamUrl: fd.get('streamUrl') || 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
               autoRecord: fd.get('autoRecord') === 'on'
             };
+
+            if (isSupabaseConfigured) {
+              try {
+                const { data: dbLive } = await liveClassService.createLiveClass(newClass);
+                if (dbLive?.id) {
+                  newClass.id = dbLive.id;
+                  newClass.fromSupabase = true;
+                }
+              } catch (err) {}
+            }
+
             setLiveClassesList(prev => [newClass, ...prev]);
 
             if (isLiveNow) {
@@ -1790,6 +1936,15 @@ export function AdminPanel({
                 date: 'Just now',
                 badge: '🔴 लाइव प्रसारण'
               };
+              if (isSupabaseConfigured) {
+                try {
+                  const { data: dbNotice } = await announcementService.createAnnouncement(liveNotice);
+                  if (dbNotice?.id) {
+                    liveNotice.id = dbNotice.id;
+                    liveNotice.fromSupabase = true;
+                  }
+                } catch {}
+              }
               setNoticesList(prev => [liveNotice, ...prev]);
             }
 
@@ -1883,54 +2038,85 @@ export function AdminPanel({
           }} 
           title={language === 'hi' ? '📚 नया नोट्स व PDF अपलोड करें' : 'Upload Study Material PDF'}
         >
-          <form onSubmit={(e) => {
+          <form onSubmit={async (e) => {
             e.preventDefault();
-            const currentSubConfig = (SUBJECTS_BY_CLASS[noteModalClass] || []).find(s => s.id === noteModalSubject);
-            const resolvedSubjectName = noteModalSubject === 'other' 
-              ? (customSubjectText.trim() || 'General Arts') 
-              : (currentSubConfig ? getSubjectDisplayName(currentSubConfig, language) : (noteModalSubject || 'History'));
+            setIsUploadingPdf(true);
+            try {
+              const currentSubConfig = (SUBJECTS_BY_CLASS[noteModalClass] || []).find(s => s.id === noteModalSubject);
+              const resolvedSubjectName = noteModalSubject === 'other' 
+                ? (customSubjectText.trim() || 'General Arts') 
+                : (currentSubConfig ? getSubjectDisplayName(currentSubConfig, language) : (noteModalSubject || 'History'));
 
-            let generatedFileUrl = null;
-            if (noteUploadType === 'file' && selectedNoteFile) {
-              generatedFileUrl = URL.createObjectURL(selectedNoteFile);
-            } else if (noteUploadType === 'link' && noteDriveUrl.trim()) {
-              generatedFileUrl = noteDriveUrl.trim();
+              let generatedFileUrl = null;
+              let uploadedToCloud = false;
+
+              if (noteUploadType === 'file' && selectedNoteFile) {
+                if (isSupabaseConfigured) {
+                  const { url, error: uploadErr } = await studyMaterialService.uploadPdfFile(selectedNoteFile);
+                  if (url && !uploadErr) {
+                    generatedFileUrl = url;
+                    uploadedToCloud = true;
+                  } else {
+                    console.warn('Supabase Storage upload fallback:', uploadErr);
+                    generatedFileUrl = URL.createObjectURL(selectedNoteFile);
+                  }
+                } else {
+                  generatedFileUrl = URL.createObjectURL(selectedNoteFile);
+                }
+              } else if (noteUploadType === 'link' && noteDriveUrl.trim()) {
+                generatedFileUrl = noteDriveUrl.trim();
+              }
+
+              const badgeConfig = {
+                objective: { badge: '🎯 50/50 OMR वस्तुनिष्ठ', color: '#059669', formatType: 'objective' },
+                subjective: { badge: '📝 VVI विषयनिष्ठ नोट्स', color: '#2563EB', formatType: 'subjective' },
+                all: { badge: '📑 सम्पूर्ण चैप्टर नोट्स', color: '#0D9488', formatType: 'all' },
+                quick: { badge: '⚡ रैपिड रिवीज़न फॉर्मूला', color: '#D97706', formatType: 'all' }
+              }[noteCategoryBadge] || { badge: 'VVI नोट्स', color: '#0D9488', formatType: 'all' };
+
+              const finalTitle = noteTitleInput.trim() || 
+                (selectedNoteFile ? selectedNoteFile.name.replace(/\.pdf$/i, '').replace(/[-_]/g, ' ') : `${resolvedSubjectName} हस्तलिखित नोट्स`);
+
+              const newNote = {
+                id: 'mat-' + Date.now(),
+                classId: noteModalClass,
+                subjectId: noteModalSubject,
+                subjectName: resolvedSubjectName,
+                title: finalTitle,
+                pages: `${notePagesInput || '28'} Pages`,
+                fileSize: `${noteFileSizeInput || '6.5'} MB`,
+                author: e.target.author?.value || 'Prof. Anand Kumar',
+                formatType: badgeConfig.formatType,
+                badge: badgeConfig.badge,
+                badgeColor: badgeConfig.color,
+                fileUrl: generatedFileUrl,
+                fileName: selectedNoteFile ? selectedNoteFile.name : null,
+                driveUrl: noteDriveUrl.trim() || null,
+                dateAdded: 'Just Now'
+              };
+
+              if (isSupabaseConfigured) {
+                const { data: dbNote, error: dbErr } = await studyMaterialService.createMaterial(newNote);
+                if (dbNote?.id && !dbErr) {
+                  newNote.id = dbNote.id;
+                  newNote.fromSupabase = true;
+                  uploadedToCloud = true;
+                }
+              }
+
+              setNotesList(prev => [newNote, ...prev]);
+              setShowAddNoteModal(false);
+              setSelectedNoteFile(null);
+              setNoteDriveUrl('');
+              setNoteTitleInput('');
+              showToast(
+                uploadedToCloud
+                  ? (language === 'hi' ? '☁️ PDF क्लाउड पर सेव हो गई — सभी छात्रों को दिखेगी!' : '☁️ Published to Supabase Cloud for all students!')
+                  : (language === 'hi' ? '✅ नोट्स लाइब्रेरी में प्रकाशित हो गया!' : 'Note published to Library!')
+              );
+            } finally {
+              setIsUploadingPdf(false);
             }
-
-            const badgeConfig = {
-              objective: { badge: '🎯 50/50 OMR वस्तुनिष्ठ', color: '#059669', formatType: 'objective' },
-              subjective: { badge: '📝 VVI विषयनिष्ठ नोट्स', color: '#2563EB', formatType: 'subjective' },
-              all: { badge: '📑 सम्पूर्ण चैप्टर नोट्स', color: '#0D9488', formatType: 'all' },
-              quick: { badge: '⚡ रैपिड रिवीज़न फॉर्मूला', color: '#D97706', formatType: 'all' }
-            }[noteCategoryBadge] || { badge: 'VVI नोट्स', color: '#0D9488', formatType: 'all' };
-
-            const finalTitle = noteTitleInput.trim() || 
-              (selectedNoteFile ? selectedNoteFile.name.replace(/\.pdf$/i, '').replace(/[-_]/g, ' ') : `${resolvedSubjectName} हस्तलिखित नोट्स`);
-
-            const newNote = {
-              id: 'mat-' + Date.now(),
-              classId: noteModalClass,
-              subjectId: noteModalSubject,
-              subjectName: resolvedSubjectName,
-              title: finalTitle,
-              pages: `${notePagesInput || '28'} Pages`,
-              fileSize: `${noteFileSizeInput || '6.5'} MB`,
-              author: e.target.author?.value || 'Prof. Anand Kumar',
-              formatType: badgeConfig.formatType,
-              badge: badgeConfig.badge,
-              badgeColor: badgeConfig.color,
-              fileUrl: generatedFileUrl,
-              fileName: selectedNoteFile ? selectedNoteFile.name : null,
-              driveUrl: noteDriveUrl.trim() || null,
-              dateAdded: 'Just Now'
-            };
-
-            setNotesList(prev => [newNote, ...prev]);
-            setShowAddNoteModal(false);
-            setSelectedNoteFile(null);
-            setNoteDriveUrl('');
-            setNoteTitleInput('');
-            showToast(language === 'hi' ? '✅ नोट्स सफलतापूर्वक लाइब्रेरी में प्रकाशित हो गया!' : 'Note published successfully to Library!');
           }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               
@@ -2196,8 +2382,8 @@ export function AdminPanel({
                 <input name="author" defaultValue="Prof. Anand Kumar" style={inputStyle} />
               </div>
 
-              <button type="submit" className="btn-primary" style={{ width: '100%', padding: '12px', borderRadius: 10, fontSize: 13, marginTop: 4 }}>
-                <span>{language === 'hi' ? '🚀 लाइब्रेरी में नोट्स प्रकाशित करें' : 'Publish to Student Library'}</span>
+              <button type="submit" disabled={isUploadingPdf} className="btn-primary" style={{ width: '100%', padding: '12px', borderRadius: 10, fontSize: 13, marginTop: 4, opacity: isUploadingPdf ? 0.7 : 1 }}>
+                <span>{isUploadingPdf ? (language === 'hi' ? '⏳ अपलोड हो रहा है...' : '⏳ Uploading...') : (language === 'hi' ? '🚀 लाइब्रेरी में नोट्स प्रकाशित करें' : 'Publish to Student Library')}</span>
               </button>
             </div>
           </form>
@@ -2209,7 +2395,7 @@ export function AdminPanel({
       {/* ========================================================= */}
       {showAddNoticeModal && (
         <ModalWrapper onClose={() => setShowAddNoticeModal(false)} title={language === 'hi' ? 'नई सूचना जारी करें' : 'Broadcast Announcement'}>
-          <form onSubmit={(e) => {
+          <form onSubmit={async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
             const newNotice = {
@@ -2221,6 +2407,15 @@ export function AdminPanel({
               date: 'Just Now',
               badge: fd.get('priority') === 'urgent' ? 'महत्वपूर्ण' : 'सूचना'
             };
+            if (isSupabaseConfigured) {
+              try {
+                const { data: dbNotice } = await announcementService.createAnnouncement(newNotice);
+                if (dbNotice?.id) {
+                  newNotice.id = dbNotice.id;
+                  newNotice.fromSupabase = true;
+                }
+              } catch {}
+            }
             setNoticesList(prev => [newNotice, ...prev]);
             setShowAddNoticeModal(false);
             showToast(adminT.savedSuccess);

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Bell, X } from 'lucide-react';
+import { isSupabaseConfigured, announcementService } from '../lib/supabaseClient';
 
 const DEFAULT_NOTIFICATIONS = [
   {
@@ -60,6 +61,26 @@ export function NotificationsModal({ onClose }) {
     };
     window.addEventListener('storage', syncNotices);
     return () => window.removeEventListener('storage', syncNotices);
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let isMounted = true;
+    async function fetchNotices() {
+      try {
+        const { data, error } = await announcementService.getAnnouncements('all');
+        if (!isMounted || error || !data || data.length === 0) return;
+        setNotifications(data.map(n => ({
+          id: n.id,
+          title: n.title,
+          desc: n.message,
+          time: n.created_at ? new Date(n.created_at).toLocaleDateString('en-IN') : 'Recent',
+          unread: n.priority === 'urgent' || n.priority === 'high'
+        })));
+      } catch {}
+    }
+    fetchNotices();
+    return () => { isMounted = false; };
   }, []);
 
   const unreadCount = notifications.filter(n => n.unread).length;

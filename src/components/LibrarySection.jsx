@@ -13,6 +13,7 @@ import {
   getClassStreamDisplayName
 } from '../data/curriculumData';
 import { translations } from '../data/translations';
+import { isSupabaseConfigured, studyMaterialService } from '../lib/supabaseClient';
 
 export function LibrarySection({ 
   selectedClass = '12th', 
@@ -71,6 +72,45 @@ export function LibrarySection({
     window.addEventListener('storage', handleStorage);
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let isMounted = true;
+    async function fetchSupabaseNotes() {
+      try {
+        const { data, error } = await studyMaterialService.getMaterials('all');
+        if (!isMounted || error || !data || data.length === 0) return;
+
+        const mapped = data.map(n => ({
+          id: n.id,
+          classId: n.class_id,
+          subjectId: n.subject_id,
+          subjectName: n.subject_name || n.chapter_name || n.subject_id,
+          title: language === 'hi' ? (n.title_hindi || n.title) : n.title,
+          author: n.author || 'Prof. Anand Kumar',
+          pages: `${n.pages_count || 24} Pages`,
+          fileSize: n.file_size || 'PDF',
+          formatType: n.format_type || (n.mode === 'both' ? 'all' : n.mode) || 'all',
+          badge: n.badge_label || 'VVI नोट्स',
+          badgeColor: n.badge_color || '#0D9488',
+          fileUrl: n.file_url || null,
+          isRecordedVideo: Boolean(n.is_recorded_video),
+          streamUrl: n.is_recorded_video ? n.file_url : undefined,
+          fromSupabase: true
+        }));
+
+        setAllMaterials(prev => {
+          const dbIds = new Set(mapped.map(m => m.id));
+          const remaining = prev.filter(item => !dbIds.has(item.id) && !item.fromSupabase);
+          return [...mapped, ...remaining];
+        });
+      } catch (err) {
+        console.warn('Supabase library sync error:', err);
+      }
+    }
+    fetchSupabaseNotes();
+    return () => { isMounted = false; };
+  }, [language]);
 
   const currentClassInfo = CLASSES_CONFIG.find(c => c.id === selectedClass) || CLASSES_CONFIG[0];
   const classSubjects = SUBJECTS_BY_CLASS[selectedClass] || [];
