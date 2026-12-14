@@ -60,12 +60,11 @@ jobs:
           echo "KEY_PASSWORD=$PASS_KEY" >> $GITHUB_ENV
           echo "KEY_ALIAS=$ALIAS" >> $GITHUB_ENV
 
-      - name: Generate Capacitor Android Project
+      - name: Sync Capacitor Android Project
         env:
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
-          npx cap add android
           npx cap sync android
           node scripts/configure-capacitor-android.mjs
 

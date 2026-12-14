@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Ideal Arts Classes</string>
+    <string name="title_activity_main">Ideal Arts Classes</string>
+    <string name="package_name">com.idealartsclasses.app</string>
+    <string name="custom_url_scheme">com.idealartsclasses.app</string>
+</resources>
