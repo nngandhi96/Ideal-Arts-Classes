@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.idealartsclasses.app",
+      "sha256_cert_fingerprints": [
+        "22:2B:DE:7D:0D:71:2C:D5:69:17:D4:2D:69:CD:AA:EA:A1:14:48:E8:32:DF:FF:EC:1C:15:70:F8:3D:82:AA:99"
+      ]
+    }
+  }
+]
