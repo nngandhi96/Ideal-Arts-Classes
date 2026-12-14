@@ -537,7 +537,7 @@ html, body {
 /* ==========================================================================
    Responsive Adaptations (Native Mobile & Tablet Fullscreen)
    ========================================================================== */
-@media (max-width: 768px) {
+@media (max-width: 768px), (display-mode: standalone) {
   .simulator-container {
     padding: 0 !important;
     background: var(--bg-app) !important;
